@@ -1,75 +1,62 @@
-# React + TypeScript + Vite
+# Homelab Command Center
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A full-stack web dashboard built to monitor Linux server health and hardware metrics in real time.
 
-Currently, two official plugins are available:
+This project was built to provide a lightweight, self-hosted alternative to third-party monitoring tools for a Raspberry Pi NAS and custom Linux environments. It queries the host Linux kernel for system data and displays it via a web interface.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- Live CPU usage and temperature monitoring
+- Memory (RAM) usage tracking
+- Disk space utilization (specifically parsed for root filesystems)
+- System uptime
+- Automatic data refresh every 2 seconds
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Tech Stack
 
-## Expanding the ESLint configuration
+**Frontend:**
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- React
+- TypeScript
+- Vite
+- Custom CSS
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+**Backend:**
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- Node.js
+- Express
+- `systeminformation` (for querying Linux kernel metrics)
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## How It Works
 
+The application uses a standard client-server architecture.
+
+1. The React frontend runs on port 5173 and polls the backend API every 2 seconds.
+2. The Node.js/Express backend runs on port 3000.
+3. The backend uses the `systeminformation` package to execute system calls and read kernel hardware data.
+4. The backend formats this data into JSON, handles CORS policies, and sends it to the frontend.
+5. React updates the DOM with the latest metrics.
+
+## Local Development
+
+You will need two terminal windows open to run this project.
+
+### 1. Start the Backend
+
+```bash
+cd backend
+npm install
+node server.js
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Remote Access (Tailscale)
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+To monitor a headless server (like a Raspberry Pi) from a laptop or phone outside the local network, this project uses Tailscale. Tailscale creates a secure, encrypted mesh VPN, eliminating the need for port forwarding or exposing the server directly to the internet.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 1. Install Tailscale on the Server
 
+SSH into your headless server and run the installation script:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
 ```
