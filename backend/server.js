@@ -2,53 +2,62 @@ const express = require("express");
 const si = require("systeminformation");
 const cors = require("cors");
 const db = require("./database");
+const http = require("http");
+const { Server } = require("socket.io");
 
 const app = express();
-const PORT = 3000;
-
 app.use(cors());
+
+// Create HTTP server and attach Socket.io
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: "http://localhost:5173",
+    methods: ["GET", "POST"],
+  },
+});
 
 const logStatsToDB = async () => {
   try {
     const cpu = await si.currentLoad();
     const mem = await si.mem();
     const temp = await si.cpuTemperature();
+    const disks = await si.fsSize();
+    const disk = disks.find((d) => d.mount === "/") || disks[0];
+    const time = await si.time();
 
     const ramUsedGB = mem.active / 1024 / 1024 / 1024;
     const tempVal = temp.main || 0;
 
-    // Insert into SQLite
+    // --- Get Docker & Processes ---
+    let dockerStats = [];
+    try {
+      const containers = await si.dockerContainers();
+      dockerStats = containers.map((c) => ({ name: c.name, state: c.state }));
+    } catch (err) {
+      dockerStats = [
+        { name: "Docker not found or no permissions", state: "N/A" },
+      ];
+    }
+
+    const processData = await si.processes();
+    const topProcesses = processData.list
+      .sort((a, b) => b.cpu - a.cpu)
+      .slice(0, 5)
+      .map((p) => ({ name: p.name, cpu: p.cpu.toFixed(1) + "%" }));
+
+    // 1. Save to Database
     const insert = db.prepare(
       "INSERT INTO stats (cpuUsage, ramUsed, temperature) VALUES (?, ?, ?)",
     );
     insert.run(cpu.currentLoad, ramUsedGB, tempVal);
 
-    console.log("Logged stats to database");
-  } catch (error) {
-    console.error("Failed to log stats:", error);
-  }
-};
-
-logStatsToDB();
-setInterval(logStatsToDB, 60000);
-
-// --- API ENDPOINTS ---
-
-// Live Stats (for the current dashboard)
-app.get("/api/stats", async (req, res) => {
-  try {
-    const cpu = await si.currentLoad();
-    const mem = await si.mem();
-    const disks = await si.fsSize();
-    const disk = disks.find((d) => d.mount === "/") || disks[0];
-    const temp = await si.cpuTemperature();
-    const time = await si.time();
-
-    const stats = {
+    // 2. Build the liveStats object
+    const liveStats = {
       cpuUsage: cpu.currentLoad.toFixed(2) + "%",
       memory: {
         total: (mem.total / 1024 / 1024 / 1024).toFixed(2) + " GB",
-        used: (mem.active / 1024 / 1024 / 1024).toFixed(2) + " GB",
+        used: ramUsedGB.toFixed(2) + " GB",
       },
       disk: disk
         ? {
@@ -59,17 +68,27 @@ app.get("/api/stats", async (req, res) => {
         : "No disk found",
       temperature: temp.main ? temp.main + "°C" : "N/A",
       uptime: (time.uptime / 3600).toFixed(2) + " hours",
+      docker: dockerStats,
+      processes: topProcesses,
     };
-    res.json(stats);
-  } catch (error) {
-    res.status(500).json({ error: "Failed to get system stats" });
-  }
-});
 
-// Historical Stats
+    // 3. Push to frontend via WebSocket!
+    io.emit("system-stats", liveStats);
+  } catch (error) {
+    console.error("Failed to log stats:", error);
+  }
+};
+
+// Run immediately, then every 2 seconds for live stats
+logStatsToDB();
+setInterval(logStatsToDB, 2000);
+
+// Run every 2 seconds for live stats
+setInterval(logStatsToDB, 2000);
+
+// Keep the history endpoint for the chart
 app.get("/api/history", (req, res) => {
   try {
-    // Get the last 20 records, ordered oldest to newest
     const history = db
       .prepare("SELECT * FROM stats ORDER BY id DESC LIMIT 20")
       .all()
@@ -80,6 +99,7 @@ app.get("/api/history", (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+// Listen using the HTTP server, not just Express
+server.listen(3000, () => {
+  console.log(`Server running on http://localhost:3000`);
 });

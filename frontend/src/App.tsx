@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import {
   LineChart,
   Line,
@@ -10,12 +11,17 @@ import {
 } from "recharts";
 import "./App.css";
 
+// Connect to backend
+const socket = io("http://localhost:3000");
+
 interface SystemStats {
   cpuUsage: string;
   memory: { total: string; used: string };
   disk: { size: string; used: string; usePercent: string };
   temperature: string;
   uptime: string;
+  docker: { name: string; state: string }[];
+  processes: { name: string; cpu: string }[];
 }
 
 interface HistoryData {
@@ -31,24 +37,32 @@ function App() {
   const [history, setHistory] = useState<HistoryData[]>([]);
 
   useEffect(() => {
-    const fetchData = () => {
-      // Fetch live stats
-      fetch("http://localhost:3000/api/stats")
-        .then((response) => response.json())
-        .then((data) => setStats(data))
-        .catch((error) => console.error("Error fetching stats:", error));
+    // 1. Listen for WebSocket events for LIVE stats
+    socket.on("connect", () => {
+      console.log("Connected to WebSocket server!");
+    });
 
-      // Fetch history
+    socket.on("system-stats", (data: SystemStats) => {
+      setStats(data);
+    });
+
+    // 2. Fetch historical data for the chart
+    const fetchHistory = () => {
       fetch("http://localhost:3000/api/history")
         .then((response) => response.json())
         .then((data) => setHistory(data))
         .catch((error) => console.error("Error fetching history:", error));
     };
 
-    fetchData(); // Fetch immediately
-    const interval = setInterval(fetchData, 5000); // Refresh every 5 seconds
+    fetchHistory();
+    const historyInterval = setInterval(fetchHistory, 5000);
 
-    return () => clearInterval(interval);
+    // Cleanup on unmount
+    return () => {
+      socket.off("connect");
+      socket.off("system-stats");
+      clearInterval(historyInterval);
+    };
   }, []);
 
   if (!stats) return <div className="loading">Connecting to Homelab...</div>;
@@ -57,7 +71,6 @@ function App() {
     <div className="dashboard">
       <h1>Homelab Command Center</h1>
 
-      {/* Live Stats Cards */}
       <div className="card-grid">
         <div className="card">
           <h2>CPU</h2>
@@ -84,7 +97,7 @@ function App() {
           <div className="stat-row">
             <span>Used:</span>{" "}
             <span>
-              {stats.disk.used} / {stats.disk.size} ({stats.disk.usePercent})
+              {stats.disk.used} / {stats.disk.size}
             </span>
           </div>
         </div>
@@ -97,8 +110,41 @@ function App() {
         </div>
       </div>
 
-      {/* The Chart */}
-      <div className="card chart-card">
+      {/* NEW: Docker & Processes */}
+      <div className="card-grid" style={{ marginTop: "20px" }}>
+        <div className="card">
+          <h2>Docker Containers</h2>
+          <div className="list-container">
+            {stats.docker.map((container, index) => (
+              <div key={index} className="stat-row">
+                <span>{container.name}</span>
+                <span
+                  style={{
+                    color:
+                      container.state === "running" ? "#4ade80" : "#f0c94a",
+                  }}
+                >
+                  {container.state}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <h2>Top Processes (CPU)</h2>
+          <div className="list-container">
+            {stats.processes.map((proc, index) => (
+              <div key={index} className="stat-row">
+                <span>{proc.name}</span>
+                <span>{proc.cpu}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="card chart-card" style={{ marginTop: "20px" }}>
         <h2>CPU & RAM History</h2>
         <div style={{ width: "100%", height: 300 }}>
           <ResponsiveContainer>
@@ -107,8 +153,6 @@ function App() {
               margin={{ top: 20, right: 30, left: 0, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-
-              {/* X-Axis: Show Time instead of ID */}
               <XAxis
                 dataKey="timestamp"
                 stroke="#d9d2b8"
@@ -116,21 +160,17 @@ function App() {
                   new Date(tick).toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit",
+                    second: "2-digit",
                   })
                 }
               />
-
-              {/* Y-Axis Left: For CPU (%) */}
               <YAxis yAxisId="left" stroke="#f0c94a" domain={[0, 100]} />
-
-              {/* Y-Axis Right: For RAM (GB) */}
               <YAxis
                 yAxisId="right"
                 orientation="right"
                 stroke="#b6afa9"
                 domain={[0, 16]}
               />
-
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#111",
@@ -139,8 +179,6 @@ function App() {
                 }}
                 labelFormatter={(label) => new Date(label).toLocaleTimeString()}
               />
-
-              {/* Attach lines to their respective axes */}
               <Line
                 yAxisId="left"
                 type="monotone"
