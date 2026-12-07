@@ -1,8 +1,8 @@
 # Homelab Command Center
 
-A full-stack web dashboard built to monitor Linux server health and hardware metrics in real time.
+A full stack web dashboard built to monitor Linux server health and hardware metrics in real time.
 
-This project was built to provide a lightweight, self-hosted alternative to third-party monitoring tools for a Raspberry Pi NAS and custom Linux environments. It queries the host Linux kernel for system data and displays it via a web interface.
+This project was built to provide a lightweight, self hosted alternative to third party monitoring tools for a Raspberry Pi NAS and custom Linux environments. It queries the host Linux kernel for system data and displays it via a web interface.
 
 ## Features
 
@@ -10,26 +10,28 @@ This project was built to provide a lightweight, self-hosted alternative to thir
 - Memory (RAM) usage tracking
 - Disk space utilization (specifically parsed for root filesystems)
 - System uptime
-- Automatic data refresh every 2 seconds
-
-## Tech Stack
+- SQLite database integration for logging historical metrics
+- Real time dual axis line chart (CPU % and RAM GB over time)
+- Automatic data refresh every 5 seconds
 
 **Frontend:**
 
 - React
 - TypeScript
 - Vite
+- Recharts (Data Visualization)
 - Custom CSS
 
 **Backend:**
 
 - Node.js
 - Express
-- `systeminformation` (for querying Linux kernel metrics)
+- `systeminformation` (Linux kernel metrics)
+- SQLite (better-sqlite3)
 
 ## How It Works
 
-The application uses a standard client-server architecture.
+The application uses a standard client server architecture.
 
 1. The React frontend runs on port 5173 and polls the backend API every 2 seconds.
 2. The Node.js/Express backend runs on port 3000.
