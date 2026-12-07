@@ -13,6 +13,9 @@ This project was built to provide a lightweight, self hosted alternative to thir
 - SQLite database integration for logging historical metrics
 - Real time dual axis line chart (CPU % and RAM GB over time)
 - Automatic data refresh every 5 seconds
+- Visual progress bars with warning/danger thresholds for Memory and Disk
+- Browser push notifications for high CPU (>90%) and high temperature (>85°C)
+- WebSocket integration for real-time data streaming
 
 **Frontend:**
 
