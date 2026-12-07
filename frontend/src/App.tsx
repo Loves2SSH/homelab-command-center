@@ -11,13 +11,12 @@ import {
 } from "recharts";
 import "./App.css";
 
-// Connect to backend
 const socket = io("http://localhost:3000");
 
 interface SystemStats {
   cpuUsage: string;
-  memory: { total: string; used: string };
-  disk: { size: string; used: string; usePercent: string };
+  memory: { total: string; used: string; usePercent: number };
+  disk: { size: string; used: string; usePercent: number };
   temperature: string;
   uptime: string;
   docker: { name: string; state: string }[];
@@ -37,16 +36,40 @@ function App() {
   const [history, setHistory] = useState<HistoryData[]>([]);
 
   useEffect(() => {
-    // 1. Listen for WebSocket events for LIVE stats
-    socket.on("connect", () => {
-      console.log("Connected to WebSocket server!");
-    });
+    // 1. Request browser notification permission
+    if (
+      "Notification" in window &&
+      Notification.permission !== "granted" &&
+      Notification.permission !== "denied"
+    ) {
+      Notification.requestPermission();
+    }
+
+    // 2. WebSocket Listener
+    socket.on("connect", () => console.log("Connected to WebSocket!"));
 
     socket.on("system-stats", (data: SystemStats) => {
       setStats(data);
+
+      // Alert logic inside the WebSocket listener
+      const cpuNum = parseFloat(data.cpuUsage);
+      const tempNum = parseFloat(data.temperature);
+
+      if (Notification.permission === "granted") {
+        if (cpuNum > 90) {
+          new Notification("HIGH CPU USAGE", {
+            body: `CPU is at ${data.cpuUsage}`,
+          });
+        }
+        if (tempNum > 85) {
+          new Notification("HIGH TEMPERATURE", {
+            body: `CPU Temp is at ${data.temperature}`,
+          });
+        }
+      }
     });
 
-    // 2. Fetch historical data for the chart
+    // 3. Fetch historical data for the chart
     const fetchHistory = () => {
       fetch("http://localhost:3000/api/history")
         .then((response) => response.json())
@@ -57,7 +80,7 @@ function App() {
     fetchHistory();
     const historyInterval = setInterval(fetchHistory, 5000);
 
-    // Cleanup on unmount
+    // 4. Cleanup
     return () => {
       socket.off("connect");
       socket.off("system-stats");
@@ -71,6 +94,7 @@ function App() {
     <div className="dashboard">
       <h1>Homelab Command Center</h1>
 
+      {/* Top Row: Core Stats */}
       <div className="card-grid">
         <div className="card">
           <h2>CPU</h2>
@@ -85,20 +109,68 @@ function App() {
         <div className="card">
           <h2>Memory</h2>
           <div className="stat-row">
-            <span>Used:</span>{" "}
+            <span>Used:</span>
             <span>
               {stats.memory.used} / {stats.memory.total}
             </span>
+          </div>
+          {/* INLINE STYLES TO FORCE THE BAR TO SHOW */}
+          <div
+            style={{
+              width: "100%",
+              height: "10px",
+              backgroundColor: "#222",
+              marginTop: "15px",
+              borderRadius: "5px",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                height: "100%",
+                width: `${stats.memory.usePercent}%`,
+                backgroundColor:
+                  stats.memory.usePercent > 90
+                    ? "#ef4444"
+                    : stats.memory.usePercent > 75
+                      ? "#f0c94a"
+                      : "#4ade80",
+              }}
+            ></div>
           </div>
         </div>
 
         <div className="card">
           <h2>Disk</h2>
           <div className="stat-row">
-            <span>Used:</span>{" "}
+            <span>Used:</span>
             <span>
               {stats.disk.used} / {stats.disk.size}
             </span>
+          </div>
+          {/* INLINE STYLES TO FORCE THE BAR TO SHOW */}
+          <div
+            style={{
+              width: "100%",
+              height: "10px",
+              backgroundColor: "#222",
+              marginTop: "15px",
+              borderRadius: "5px",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                height: "100%",
+                width: `${stats.disk.usePercent}%`,
+                backgroundColor:
+                  stats.disk.usePercent > 90
+                    ? "#ef4444"
+                    : stats.disk.usePercent > 75
+                      ? "#f0c94a"
+                      : "#4ade80",
+              }}
+            ></div>
           </div>
         </div>
 
@@ -110,7 +182,7 @@ function App() {
         </div>
       </div>
 
-      {/* NEW: Docker & Processes */}
+      {/* Middle Row: Docker & Processes */}
       <div className="card-grid" style={{ marginTop: "20px" }}>
         <div className="card">
           <h2>Docker Containers</h2>
@@ -144,6 +216,7 @@ function App() {
         </div>
       </div>
 
+      {/* Bottom Row: The Chart */}
       <div className="card chart-card" style={{ marginTop: "20px" }}>
         <h2>CPU & RAM History</h2>
         <div style={{ width: "100%", height: 300 }}>
