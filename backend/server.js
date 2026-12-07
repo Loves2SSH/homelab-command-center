@@ -53,19 +53,22 @@ const logStatsToDB = async () => {
     insert.run(cpu.currentLoad, ramUsedGB, tempVal);
 
     // 2. Build the liveStats object
+
     const liveStats = {
       cpuUsage: cpu.currentLoad.toFixed(2) + "%",
       memory: {
         total: (mem.total / 1024 / 1024 / 1024).toFixed(2) + " GB",
         used: ramUsedGB.toFixed(2) + " GB",
+        usePercent: Number(((mem.active / mem.total) * 100).toFixed(1)), // <-- ADD THIS
       },
       disk: disk
         ? {
             size: (disk.size / 1024 / 1024 / 1024).toFixed(2) + " GB",
             used: (disk.used / 1024 / 1024 / 1024).toFixed(2) + " GB",
-            usePercent: disk.use + "%",
+            usePercent: Number(disk.use.toFixed(1)), // <-- CHANGED THIS to a number
           }
         : "No disk found",
+
       temperature: temp.main ? temp.main + "°C" : "N/A",
       uptime: (time.uptime / 3600).toFixed(2) + " hours",
       docker: dockerStats,
@@ -80,10 +83,8 @@ const logStatsToDB = async () => {
 };
 
 // Run immediately, then every 2 seconds for live stats
-logStatsToDB();
-setInterval(logStatsToDB, 2000);
-
 // Run every 2 seconds for live stats
+
 setInterval(logStatsToDB, 2000);
 
 // Keep the history endpoint for the chart
