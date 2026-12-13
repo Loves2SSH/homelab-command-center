@@ -11,12 +11,13 @@ import {
 } from "recharts";
 import "./App.css";
 
-const socket = io("http://localhost:3000");
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+const socket = io(API_URL);
 
 interface SystemStats {
   cpuUsage: string;
   memory: { total: string; used: string; usePercent: number };
-  disk: { size: string; used: string; usePercent: number };
+  disk: { size: string; used: string; usePercent: number } | string;
   temperature: string;
   uptime: string;
   docker: { name: string; state: string }[];
@@ -71,7 +72,7 @@ function App() {
 
     // 3. Fetch historical data for the chart
     const fetchHistory = () => {
-      fetch("http://localhost:3000/api/history")
+      fetch(`${API_URL}/api/history`)
         .then((response) => response.json())
         .then((data) => setHistory(data))
         .catch((error) => console.error("Error fetching history:", error));
@@ -114,7 +115,6 @@ function App() {
               {stats.memory.used} / {stats.memory.total}
             </span>
           </div>
-          {/* INLINE STYLES TO FORCE THE BAR TO SHOW */}
           <div
             style={{
               width: "100%",
@@ -142,36 +142,41 @@ function App() {
 
         <div className="card">
           <h2>Disk</h2>
-          <div className="stat-row">
-            <span>Used:</span>
-            <span>
-              {stats.disk.used} / {stats.disk.size}
-            </span>
-          </div>
-          {/* INLINE STYLES TO FORCE THE BAR TO SHOW */}
-          <div
-            style={{
-              width: "100%",
-              height: "10px",
-              backgroundColor: "#222",
-              marginTop: "15px",
-              borderRadius: "5px",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                height: "100%",
-                width: `${stats.disk.usePercent}%`,
-                backgroundColor:
-                  stats.disk.usePercent > 90
-                    ? "#ef4444"
-                    : stats.disk.usePercent > 75
-                      ? "#f0c94a"
-                      : "#4ade80",
-              }}
-            ></div>
-          </div>
+          {typeof stats.disk === "string" ? (
+            <div className="stat-row">{stats.disk}</div>
+          ) : (
+            <>
+              <div className="stat-row">
+                <span>Used:</span>
+                <span>
+                  {stats.disk.used} / {stats.disk.size}
+                </span>
+              </div>
+              <div
+                style={{
+                  width: "100%",
+                  height: "10px",
+                  backgroundColor: "#222",
+                  marginTop: "15px",
+                  borderRadius: "5px",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    height: "100%",
+                    width: `${stats.disk.usePercent}%`,
+                    backgroundColor:
+                      stats.disk.usePercent > 90
+                        ? "#ef4444"
+                        : stats.disk.usePercent > 75
+                          ? "#f0c94a"
+                          : "#4ade80",
+                  }}
+                ></div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="card">
