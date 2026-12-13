@@ -17,7 +17,7 @@ const socket = io(API_URL);
 interface SystemStats {
   cpuUsage: string;
   memory: { total: string; used: string; usePercent: number };
-  disk: { size: string; used: string; usePercent: number } | string;
+  disks: { name: string; size: string; used: string; usePercent: number }[];
   temperature: string;
   uptime: string;
   docker: { name: string; state: string }[];
@@ -37,7 +37,6 @@ function App() {
   const [history, setHistory] = useState<HistoryData[]>([]);
 
   useEffect(() => {
-    // 1. Request browser notification permission
     if (
       "Notification" in window &&
       Notification.permission !== "granted" &&
@@ -46,44 +45,18 @@ function App() {
       Notification.requestPermission();
     }
 
-    // 2. WebSocket Listener
-    socket.on("connect", () => console.log("Connected to WebSocket!"));
+    socket.on("system-stats", (data: SystemStats) => setStats(data));
 
-    socket.on("system-stats", (data: SystemStats) => {
-      setStats(data);
-
-      // Alert logic inside the WebSocket listener
-      const cpuNum = parseFloat(data.cpuUsage);
-      const tempNum = parseFloat(data.temperature);
-
-      if (Notification.permission === "granted") {
-        if (cpuNum > 90) {
-          new Notification("HIGH CPU USAGE", {
-            body: `CPU is at ${data.cpuUsage}`,
-          });
-        }
-        if (tempNum > 85) {
-          new Notification("HIGH TEMPERATURE", {
-            body: `CPU Temp is at ${data.temperature}`,
-          });
-        }
-      }
-    });
-
-    // 3. Fetch historical data for the chart
     const fetchHistory = () => {
       fetch(`${API_URL}/api/history`)
-        .then((response) => response.json())
-        .then((data) => setHistory(data))
-        .catch((error) => console.error("Error fetching history:", error));
+        .then((r) => r.json())
+        .then((d) => setHistory(d))
+        .catch((e) => console.error(e));
     };
-
     fetchHistory();
     const historyInterval = setInterval(fetchHistory, 5000);
 
-    // 4. Cleanup
     return () => {
-      socket.off("connect");
       socket.off("system-stats");
       clearInterval(historyInterval);
     };
@@ -95,7 +68,6 @@ function App() {
     <div className="dashboard">
       <h1>Homelab Command Center</h1>
 
-      {/* Top Row: Core Stats */}
       <div className="card-grid">
         <div className="card">
           <h2>CPU</h2>
@@ -110,7 +82,7 @@ function App() {
         <div className="card">
           <h2>Memory</h2>
           <div className="stat-row">
-            <span>Used:</span>
+            <span>Used:</span>{" "}
             <span>
               {stats.memory.used} / {stats.memory.total}
             </span>
@@ -141,45 +113,6 @@ function App() {
         </div>
 
         <div className="card">
-          <h2>Disk</h2>
-          {typeof stats.disk === "string" ? (
-            <div className="stat-row">{stats.disk}</div>
-          ) : (
-            <>
-              <div className="stat-row">
-                <span>Used:</span>
-                <span>
-                  {stats.disk.used} / {stats.disk.size}
-                </span>
-              </div>
-              <div
-                style={{
-                  width: "100%",
-                  height: "10px",
-                  backgroundColor: "#222",
-                  marginTop: "15px",
-                  borderRadius: "5px",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${stats.disk.usePercent}%`,
-                    backgroundColor:
-                      stats.disk.usePercent > 90
-                        ? "#ef4444"
-                        : stats.disk.usePercent > 75
-                          ? "#f0c94a"
-                          : "#4ade80",
-                  }}
-                ></div>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="card">
           <h2>Uptime</h2>
           <div className="stat-row">
             <span>{stats.uptime}</span>
@@ -187,21 +120,56 @@ function App() {
         </div>
       </div>
 
-      {/* Middle Row: Docker & Processes */}
+      <div className="card-grid" style={{ marginTop: "20px" }}>
+        {stats.disks.map((disk, i) => (
+          <div className="card" key={i}>
+            <h2>{disk.name === "/" ? "System (SD)" : "NAS Storage"}</h2>
+            <div className="stat-row">
+              <span>Used:</span>
+              <span>
+                {disk.used} / {disk.size}
+              </span>
+            </div>
+            <div
+              style={{
+                width: "100%",
+                height: "10px",
+                backgroundColor: "#222",
+                marginTop: "15px",
+                borderRadius: "5px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  height: "100%",
+                  width: `${disk.usePercent}%`,
+                  backgroundColor:
+                    disk.usePercent > 90
+                      ? "#ef4444"
+                      : disk.usePercent > 75
+                        ? "#f0c94a"
+                        : "#4ade80",
+                }}
+              ></div>
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div className="card-grid" style={{ marginTop: "20px" }}>
         <div className="card">
           <h2>Docker Containers</h2>
           <div className="list-container">
-            {stats.docker.map((container, index) => (
-              <div key={index} className="stat-row">
-                <span>{container.name}</span>
+            {stats.docker.map((c, i) => (
+              <div key={i} className="stat-row">
+                <span>{c.name}</span>
                 <span
                   style={{
-                    color:
-                      container.state === "running" ? "#4ade80" : "#f0c94a",
+                    color: c.state === "running" ? "#4ade80" : "#f0c94a",
                   }}
                 >
-                  {container.state}
+                  {c.state}
                 </span>
               </div>
             ))}
@@ -211,17 +179,16 @@ function App() {
         <div className="card">
           <h2>Top Processes (CPU)</h2>
           <div className="list-container">
-            {stats.processes.map((proc, index) => (
-              <div key={index} className="stat-row">
-                <span>{proc.name}</span>
-                <span>{proc.cpu}</span>
+            {stats.processes.map((p, i) => (
+              <div key={i} className="stat-row">
+                <span>{p.name}</span>
+                <span>{p.cpu}</span>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Bottom Row: The Chart */}
       <div className="card chart-card" style={{ marginTop: "20px" }}>
         <h2>CPU & RAM History</h2>
         <div style={{ width: "100%", height: 300 }}>
@@ -234,13 +201,7 @@ function App() {
               <XAxis
                 dataKey="timestamp"
                 stroke="#d9d2b8"
-                tickFormatter={(tick) =>
-                  new Date(tick).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    second: "2-digit",
-                  })
-                }
+                tickFormatter={(t) => new Date(String(t)).toLocaleTimeString()}
               />
               <YAxis yAxisId="left" stroke="#f0c94a" domain={[0, 100]} />
               <YAxis
@@ -255,7 +216,7 @@ function App() {
                   borderColor: "#6b6656",
                   color: "#f0c94a",
                 }}
-                labelFormatter={(label) => new Date(label).toLocaleTimeString()}
+                labelFormatter={(l) => new Date(String(l)).toLocaleTimeString()}
               />
               <Line
                 yAxisId="left"

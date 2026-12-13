@@ -1,0 +1,24 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend/homelab.db:/app/homelab.db
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /srv:/srv:ro
+    environment:
+      - PROC_PATH=/host/proc
+      - SYS_PATH=/host/sys
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "9090:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
