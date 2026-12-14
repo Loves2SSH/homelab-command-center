@@ -1,5 +1,3 @@
-cat << 'EOF' > README.md
-
 # Homelab Command Center
 
 A full-stack, real-time infrastructure monitoring dashboard deployed on a headless Raspberry Pi 4B.
